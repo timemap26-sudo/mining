@@ -9,11 +9,15 @@
     const [zh, en, country, lat, lng, ms, type, note] = l.split('|');
     return { id: 'd' + i, zh, en, country, lat: +lat, lng: +lng, ms: ms.split(','), type, note, key: true };
   });
+  (window.WIKIDATA_RAW || '').trim().split('\n').filter(Boolean).forEach((l) => {
+    const [zh, en, country, lat, lng, ms, q] = l.split('|');
+    DEP.push({ id: q, zh, en: en || zh, country, lat: +lat, lng: +lng, ms: ms.split(','), type: '', note: '', key: false });
+  });
   DEP.forEach((d) => { d.text = [d.zh, d.en, d.country, d.ms.map((m) => M[m].zh + ' ' + M[m].en).join(' '), T[d.type]?.zh].join(' ').toLowerCase(); });
   const byId = new Map(DEP.map((d) => [d.id, d]));
   const KEY = DEP.filter((d) => d.key);
 
-  const state = { m: new Set(), t: '', q: '', sel: null, base: 'map' };
+  const state = { m: new Set(), t: '', q: '', sel: null, base: 'map', wiki: true };
   const typeOrder = Object.entries(T).sort((a, b) => a[1].x - b[1].x).map(([k]) => k);
 
   /* ---------- 地圖 ---------- */
@@ -46,7 +50,7 @@
   });
   const renderer = L.canvas({ padding: 0.3, tolerance: 5 });
   const layer = L.layerGroup().addTo(map);
-  const radius = (d) => { const z = map.getZoom(); return (d.key ? [5, 5, 5, 6.5, 9, 11][Math.min(z, 5)] : [2, 2, 2.6, 3.4, 5, 7][Math.min(z, 5)]) + (state.sel === d.id ? 4 : 0); };
+  const radius = (d) => { const z = map.getZoom(); return (d.key ? [3.5, 3.5, 5, 6.5, 9, 11][Math.min(z, 5)] : [1.3, 1.3, 2, 2.8, 4, 6][Math.min(z, 5)]) + (state.sel === d.id ? 4 : 0); };
   /* 篩選中的礦種優先當作顯示符號 */
   const shown = (d) => d.ms.find((m) => state.m.has(m)) || d.ms[0];
   const dots = new Map();
@@ -63,7 +67,7 @@
   map.on('zoomend', () => layer.eachLayer((k) => { if (k._dep) restyle(k._dep); }));
 
   const match = (d, skipM) => (skipM || !state.m.size || d.ms.some((m) => state.m.has(m))) && (!state.t || d.type === state.t)
-    && (!state.q || state.q.split(/\s+/).every((w) => d.text.includes(w))) && (d.key || state.usgs !== false);
+    && (!state.q || state.q.split(/\s+/).every((w) => d.text.includes(w))) && (d.key || state.wiki);
   let visible = [];
   const LIMIT = 150;
   function refresh(fit) {
@@ -74,9 +78,9 @@
     $('#chips').classList.toggle('any', !!state.m.size);
     $$('#chips .chip').forEach((c) => { c.setAttribute('aria-pressed', state.m.has(c.dataset.m)); c.title = `${M[c.dataset.m].en}，${n[c.dataset.m] || 0} 處`; });
     $('#typeSel').value = state.t; if ($('#q').value.trim().toLowerCase() !== state.q) $('#q').value = state.q;
-    $('#count').textContent = `${visible.length.toLocaleString()} 處礦床`;
+    $('#count').textContent = `${visible.length.toLocaleString()} 處`;
     const rows = [...visible].sort((a, b) => b.key - a.key).slice(0, LIMIT);
-    $('#list').innerHTML = rows.map((d) => { const m = shown(d); return `<li><button type="button" data-id="${d.id}"><span class="sym" style="--c:${color(m)}">${M[m].sym}</span><span>${esc(d.zh || d.en)}<small>${esc(d.country)}・${esc(T[d.type]?.zh || d.typeRaw || '類型未註明')}</small></span></button></li>`; }).join('')
+    $('#list').innerHTML = rows.map((d) => { const m = shown(d); return `<li><button type="button" data-id="${d.id}"><span class="sym" style="--c:${color(m)}">${M[m].sym}</span><span>${esc(d.zh || d.en)}<small>${esc(d.country)}・${esc(T[d.type]?.zh || d.ms.map((m) => M[m].zh).join('、'))}</small></span></button></li>`; }).join('')
       + (visible.length > LIMIT ? `<li class="more">只列出前 ${LIMIT} 處，其餘請看地圖或縮小篩選範圍。</li>` : '')
       + (visible.length ? '' : '<li class="more">沒有符合的礦床。換個關鍵字，或按「顯示全部」。</li>');
     hint();
@@ -95,11 +99,11 @@
     restyle(d); dotFor(d).bringToFront();
     const t = T[d.type], m0 = shown(d);
     el.innerHTML = `<button class="close" type="button" aria-label="關閉">×</button>
-      <header><span class="sym" style="--c:${color(m0)}">${M[m0].sym}</span><div><h2>${esc(d.zh || d.en)}</h2><p>${d.zh ? esc(d.en) + '<br>' : ''}${esc(d.country)}</p></div></header>
+      <header><span class="sym" style="--c:${color(m0)}">${M[m0].sym}</span><div><h2>${esc(d.zh || d.en)}</h2><p>${d.zh && d.zh !== d.en ? esc(d.en) + '<br>' : ''}${esc(d.country)}</p></div></header>
       ${d.note ? `<p class="say">${esc(d.note)}</p>` : ''}
       <div class="tags">${d.ms.map((m) => `<a class="tag" style="--c:${color(m)}" href="#/minerals/${m}">${M[m].zh}</a>`).join('')}</div>
-      ${t ? `<div class="box"><h3>${t.zh}</h3><p>${t.how}</p><p><b>怎麼判斷：</b>${t.clue}</p><a href="#/origin/${d.type}">看它在地殼的哪裡</a></div>` : d.typeRaw ? `<div class="box"><h3>礦床類型</h3><p>${esc(d.typeRaw)}</p></div>` : ''}
-      <p class="coords">約 ${Math.abs(d.lat).toFixed(2)}°${d.lat < 0 ? 'S' : 'N'}，${Math.abs(d.lng).toFixed(2)}°${d.lng < 0 ? 'W' : 'E'}${d.key ? '' : '・資料：USGS'}</p>
+      ${t ? `<div class="box"><h3>${t.zh}</h3><p>${t.how}</p><p><b>怎麼判斷：</b>${t.clue}</p><a href="#/origin/${d.type}">看它在地殼的哪裡</a></div>` : `<div class="box"><h3>${M[m0].zh}為什麼會在這種地方？</h3><p>${M[m0].why}</p><a href="#/minerals/${m0}">看${M[m0].zh}的完整介紹</a></div>`}
+      <p class="coords">約 ${Math.abs(d.lat).toFixed(2)}°${d.lat < 0 ? 'S' : 'N'}，${Math.abs(d.lng).toFixed(2)}°${d.lng < 0 ? 'W' : 'E'}${d.key ? '' : `・資料：<a href="https://www.wikidata.org/wiki/${d.id}" target="_blank" rel="noopener">Wikidata</a>`}</p>
       <p><button class="btn" type="button" id="toSat">用衛星圖看現場</button></p>`;
     el.scrollTop = 0;
     if (fly) { map.setView([d.lat, d.lng], Math.max(map.getZoom(), 5)); if (innerWidth <= 820) map.panBy([0, 120], { animate: false }); }
@@ -108,6 +112,9 @@
   /* ---------- 篩選面板 ---------- */
   $('#chips').innerHTML = Object.entries(F).map(([f, v]) => `<div class="fam" style="--c:${v.color}"><h3>${v.zh}</h3><div class="chipset">${Object.entries(M).filter(([, m]) => m.fam === f).map(([k, m]) => `<button type="button" class="chip" data-m="${k}" aria-pressed="false"><b>${m.sym}</b>${m.zh}</button>`).join('')}</div></div>`).join('');
   $('#typeSel').innerHTML = '<option value="">全部類型</option>' + typeOrder.map((k) => `<option value="${k}">${T[k].zh}</option>`).join('');
+  const nWiki = DEP.length - KEY.length;
+  $('#srcField').innerHTML = `<label class="check"><input type="checkbox" id="wiki" checked><span>顯示其他礦山（小點，${nWiki.toLocaleString()} 處，來自 Wikidata，沒有標註礦床類型）</span></label>`;
+  $('#wiki').addEventListener('change', (e) => { state.wiki = e.target.checked; select(null); refresh(); });
   const syncHash = () => {
     const p = new URLSearchParams(); if (state.m.size) p.set('m', [...state.m].join(',')); if (state.t) p.set('t', state.t); if (state.base === 'sat') p.set('b', 'sat');
     const s = decodeURIComponent(p.toString()); history.replaceState(null, '', '#/map' + (s ? '?' + s : ''));
@@ -160,7 +167,8 @@
   /* ---------- 怎麼找礦 ---------- */
   $('#steps').innerHTML = window.STEPS.map((s) => `<li><h3>${s.t}</h3><small>${s.s}</small><p>${s.b}</p><p class="ask">這一步要回答：${s.q}</p></li>`).join('');
   $('#stories').innerHTML = window.STORIES.map((s) => `<article><h3>${s.t}</h3><p>${s.b}</p><a href="#/map?d=${encodeURIComponent(s.d)}">在地圖上看</a></article>`).join('');
-  $('#about-body').innerHTML = `<p>地圖收錄 ${KEY.length} 處精選礦床，涵蓋 ${Object.keys(M).length} 種礦產，由公開的地質知識整理而成。這不是完整清單：世界上已知的礦點有數十萬處，這裡挑的是規模大、有代表性，或故事特別的礦床，包含已關閉與尚未開發的。</p>
+  $('#about-body').innerHTML = `<p>大點是 ${KEY.length} 處精選礦床，涵蓋 ${Object.keys(M).length} 種礦產，由公開的地質知識整理而成，挑的是規模大、有代表性，或故事特別的，包含已關閉與尚未開發的。</p>
+    <p>小點是 ${nWiki.toLocaleString()} 處礦山，取自 <a href="https://www.wikidata.org/">Wikidata</a>（CC0，2026 年 12 月），涵蓋中小型與歷史礦場。過於密集的地方已抽稀。各國收錄程度差很多，點多不一定代表礦多，也可能只是資料較齊全。世界上已知的礦點有數十萬處，這裡不是完整清單。</p>
     <p>座標是礦區的概略位置，礦種依主要產品簡化，部分礦床的成因在學界仍有不同看法。內容供學習使用，請勿當作投資、導航或採集依據。</p>
     <p>底圖來自 OpenStreetMap 與 Esri World Imagery，地圖元件為 Leaflet，小地圖輪廓為 Natural Earth。</p>`;
 

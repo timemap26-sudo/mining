@@ -16,6 +16,7 @@ python3 -m http.server 8000
 | 檔案 | 內容 |
 | --- | --- |
 | `js/deposits.js` | 精選礦床，一行一筆，用 `\|` 分隔 |
+| `js/wikidata.js` | 由 `tools/build-wikidata.mjs` 從 Wikidata（CC0）產生的其他礦山 |
 | `js/knowledge.js` | 礦種、礦床類型、探勘步驟、故事 |
 | `js/section.js` | 地殼剖面圖 |
 | `js/app.js` | 地圖、篩選、頁面切換 |
