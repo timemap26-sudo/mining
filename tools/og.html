@@ -1,0 +1,10 @@
+<!DOCTYPE html><meta charset="utf-8"><!-- FB / 社群預覽圖版型，1200×630，用瀏覽器截圖輸出成 img/og.png -->
+<style>*{margin:0;box-sizing:border-box}body{width:1200px;height:630px;background:#1d2a30;color:#fff;font-family:"PingFang TC","Noto Sans CJK TC","Noto Sans TC",sans-serif;position:relative;overflow:hidden}
+svg{position:absolute;left:0;top:150px;width:1200px}h1{position:absolute;left:60px;top:38px;font-size:104px;line-height:1.15;font-weight:900;letter-spacing:.02em}
+p{position:absolute;right:60px;top:62px;font-size:34px;line-height:1.5;text-align:right;color:#dfe8ea;font-weight:500}
+.s{position:absolute;left:60px;right:60px;bottom:32px;display:flex;justify-content:space-between}.s b{height:62px;border-radius:11px;color:#fff;padding:0 15px;font-size:29px;display:flex;align-items:center;gap:9px;font-weight:700;border:2px solid #fff3}</style>
+<svg viewBox="0 6 720 252"><path id="w" fill="#40545d"/><g id="d"></g></svg><i style="position:absolute;left:0;right:0;top:148px;height:60px;background:linear-gradient(#1d2a30,#1d2a3000)"></i><h1>礦在哪裡</h1><p>世界礦產地圖<br>為什麼在那裡、怎麼找到的</p><div class="s" id="s"></div>
+<script src="../js/deposits.js"></script><script src="../js/knowledge.js"></script><script src="../js/world.js"></script><script>
+w.setAttribute('d',WORLD_PATH);const L={precious:'#f0b429',base:'#2fc4b8',steel:'#f0684a',critical:'#a596ff',energy:'#e8edef',fert:'#9bd64f',gem:'#ff6fb0'};
+d.innerHTML=DEPOSITS_RAW.trim().split('\n').map(l=>{const f=l.split('|');return `<circle cx="${(+f[4]+180)*2}" cy="${(84-f[3])*2}" r="3.500" fill="${L[MINERALS[f[5].split(',')[0]].fam]}" stroke="#1d2a30" stroke-width=".8"/>`}).join('');
+s.innerHTML=['au','cu','fe','li','ree','u','dia','k'].map(k=>`<b style="background:${FAMILIES[MINERALS[k].fam].color}">${k=='dia'?'':MINERALS[k].sym+' '}${MINERALS[k].zh}</b>`).join('')</script>

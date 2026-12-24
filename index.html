@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>礦在哪裡｜世界礦產地圖</title>
+<meta name="description" content="在地圖與衛星圖上看世界各地的礦床，依礦種篩選，了解每種礦為什麼長在那裡、地質學家又怎麼找到它。">
+<link rel="canonical" href="https://timemap26-sudo.github.io/mining/">
+<meta property="og:type" content="website">
+<meta property="og:locale" content="zh_TW">
+<meta property="og:site_name" content="礦在哪裡">
+<meta property="og:title" content="礦在哪裡｜世界礦產地圖">
+<meta property="og:description" content="金、銅、鋰、鑽石……27 種礦產在世界的哪裡？為什麼在那裡？地質學家怎麼找到的？">
+<meta property="og:url" content="https://timemap26-sudo.github.io/mining/">
+<meta property="og:image" content="https://timemap26-sudo.github.io/mining/img/og.png">
+<meta property="og:image:type" content="image/png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="標出世界礦床位置的地圖，標題是「礦在哪裡」">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#1d2a30">
+<link rel="icon" href="img/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="vendor/leaflet/leaflet.css">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="#/map"><img src="img/icon.svg" alt="" width="28" height="28"><span>礦在哪裡</span></a>
+  <nav aria-label="主選單">
+    <a href="#/map" data-view="map">地圖</a>
+    <a href="#/minerals" data-view="minerals">礦產知識</a>
+    <a href="#/origin" data-view="origin">成因剖面</a>
+    <a href="#/explore" data-view="explore">怎麼找礦</a>
+  </nav>
+</header>
+
+<main id="view-map" class="view map-view">
+  <aside id="filters" class="filters" aria-label="篩選">
+    <div class="filters-head">
+      <label class="search"><span class="sr">搜尋礦床</span><input id="q" type="search" placeholder="搜尋礦床、國家或礦種" autocomplete="off"></label>
+      <button id="closeFilters" class="only-mobile btn-quiet" type="button">完成</button>
+    </div>
+    <div class="filters-body">
+      <div class="row"><h2>礦種</h2><button id="resetFilters" class="btn-quiet" type="button">顯示全部</button></div>
+      <div id="chips"></div>
+      <label class="field"><span>礦床類型</span><select id="typeSel"></select></label>
+      <div id="srcField"></div>
+      <div class="row"><h2 id="count" aria-live="polite"></h2></div>
+      <ul id="list" class="list"></ul>
+    </div>
+  </aside>
+  <div class="map-wrap">
+    <div id="map"></div>
+    <button id="openFilters" class="only-mobile map-btn" type="button">篩選礦種</button>
+    <div class="basemap" role="group" aria-label="底圖">
+      <button type="button" data-base="map" aria-pressed="true">地圖</button>
+      <button type="button" data-base="sat" aria-pressed="false">衛星</button>
+    </div>
+    <div id="hint" class="hint" hidden></div>
+    <section id="detail" class="detail" aria-label="礦床資料" hidden></section>
+  </div>
+</main>
+
+<main id="view-minerals" class="view page" hidden>
+  <div class="wrap">
+    <h1>每種礦，都有它愛待的地方</h1>
+    <p class="lead">選一種礦，看它分布在哪、為什麼在那裡，以及地質學家憑什麼線索判斷。</p>
+    <div id="tiles" class="tiles"></div>
+    <article id="mineral" class="mineral"></article>
+  </div>
+</main>
+
+<main id="view-origin" class="view page" hidden>
+  <div class="wrap">
+    <h1>切開地殼，看礦怎麼長出來</h1>
+    <p class="lead">從海底到古老大陸，不同位置會長出不同的礦。點圖上的編號看說明。</p>
+    <div class="section-scroll" tabindex="0" aria-label="地殼剖面示意圖，可左右捲動"><div id="section"></div></div>
+    <p class="note">示意圖，未按比例。編號相鄰只表示環境相近，不代表真實距離。</p>
+    <article id="typeCard" class="type-card" aria-live="polite"></article>
+    <h2>全部礦床類型</h2>
+    <div id="typeList" class="type-list"></div>
+  </div>
+</main>
+
+<main id="view-explore" class="view page" hidden>
+  <div class="wrap narrow">
+    <h1>地質學家怎麼知道哪裡有礦？</h1>
+    <p class="lead">沒有一種儀器能直接「看到」礦。找礦是一步步縮小範圍：從一整塊大陸，縮到一根直徑幾公分的岩心。</p>
+    <ol id="steps" class="steps"></ol>
+    <h2>七個真實的發現故事</h2>
+    <div id="stories" class="stories"></div>
+    <h2>河邊就能試的方法</h2>
+    <p>拿一個淘盤，在河彎內側或大石頭後方挖一些砂礫，加水搖晃，讓輕的石英隨水流走。最後留下的黑砂多半是磁鐵礦和鈦鐵礦；如果裡面有金粒或紅色石榴石，就代表上游有相應的岩石。採集前請先確認當地法規，許多河川與保護區禁止採集。</p>
+    <h2 id="about">資料與限制</h2>
+    <div id="about-body"></div>
+  </div>
+</main>
+<noscript><p style="padding:2rem">這個網站需要 JavaScript 才能顯示地圖。</p></noscript>
+<script src="vendor/leaflet/leaflet.js"></script>
+<script src="js/deposits.js"></script>
+<script src="js/wikidata.js"></script>
+<script src="js/knowledge.js"></script>
+<script src="js/world.js"></script>
+<script src="js/section.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
