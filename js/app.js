@@ -15,7 +15,7 @@
   });
   DEP.forEach((d) => { d.text = [d.zh, d.en, d.country, d.ms.map((m) => M[m].zh + ' ' + M[m].en).join(' '), T[d.type]?.zh].join(' ').toLowerCase(); });
   /* 照片：[檔名, 說明, 作者, 授權, 授權網址, 來源頁] */
-  const photo = (p, alt) => p ? `<figure><img src="img/photos/${p[0]}" alt="${esc(alt)}" loading="lazy"><figcaption>${p[1] ? esc(p[1]) + '。' : ''}攝影：${esc(p[2] || '不詳')}・${p[4] ? `<a href="${esc(p[4])}" target="_blank" rel="noopener">${esc(p[3])}</a>` : esc(p[3] === 'Public domain' ? '公有領域' : p[3])}・<a href="${esc(p[5])}" target="_blank" rel="noopener">Wikimedia Commons</a></figcaption></figure>` : '';
+  const photo = (p, alt) => p ? `<figure><img src="${esc(p[0])}" alt="${esc(alt)}" onerror="this.parentNode.remove()"><figcaption>${p[1] ? esc(p[1]) + '。' : ''}${p[2] ? '作者：' + esc(p[2]) : '作者見來源頁'}・${p[4] ? `<a href="${esc(p[4])}" target="_blank" rel="noopener">${esc(p[3])}</a>` : esc(p[3] === 'Public domain' ? '公有領域' : p[3])}・<a href="${esc(p[5])}" target="_blank" rel="noopener">Wikimedia Commons</a></figcaption></figure>` : '';
   const byId = new Map(DEP.map((d) => [d.id, d]));
   const KEY = DEP.filter((d) => d.key);
 
@@ -110,7 +110,7 @@
       <p class="coords">約 ${Math.abs(d.lat).toFixed(2)}°${d.lat < 0 ? 'S' : 'N'}，${Math.abs(d.lng).toFixed(2)}°${d.lng < 0 ? 'W' : 'E'}${d.key ? '' : `・資料：<a href="https://www.wikidata.org/wiki/${d.id}" target="_blank" rel="noopener">Wikidata</a>`}</p>
       <p><button class="btn" type="button" id="toSat">用衛星圖看現場</button></p>`;
     el.scrollTop = 0;
-    if (fly) { map.setView([d.lat, d.lng], Math.max(map.getZoom(), 5)); if (innerWidth <= 820) map.panBy([0, 120], { animate: false }); }
+    if (fly) { map.setView([d.lat, d.lng], Math.max(map.getZoom(), 5), { animate: false }); if (innerWidth <= 820) map.panBy([0, Math.round(map.getSize().y * 0.31)], { animate: false }); }
   }
 
   function showDetail(html) {

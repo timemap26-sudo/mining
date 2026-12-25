@@ -44,7 +44,8 @@ window.initPredict = function ({ map, state, DEP, T, esc, showDetail, refresh, s
   let pin = null;
   const clearPin = () => { if (pin) { map.removeLayer(pin); pin = null; } };
   function ask(ll) {
-    if (!D || !state.h) return; const w = ll.wrap(), c = cell(w.lat, w.lng); clearPin();
+    if (!D || !state.h) return; const w = ll.wrap(); let c = cell(w.lat, w.lng); clearPin();
+    if (c < 0) { let best = 0.75; for (const a of [-0.7, 0, 0.7]) for (const b of [-0.7, 0, 0.7]) { const k = cell(w.lat + a, w.lng + b), d = Math.hypot(a, b); if (k >= 0 && d < best) { best = d; c = k; } } } // 海岸線：借用緊鄰的陸地格
     let body;
     if (c < 0) body = '<p class="say">這裡是海洋或沒有資料的地區，模型只預測陸地。</p>';
     else {
@@ -55,8 +56,8 @@ window.initPredict = function ({ map, state, DEP, T, esc, showDetail, refresh, s
       }).join('') : '<p class="say">八種模型在這裡都沒有給出高分。可能真的條件不合，也可能是這裡有模型無法預測的礦，例如煤、磷或砂金。</p>')
         + '<p class="coords">這是約 100 公里見方的粗略評估，只代表值得研究，不代表真的有礦。</p>';
     }
-    pin = L.marker(ll, { interactive: false, icon: L.divIcon({ className: 'pin', iconSize: [22, 22] }) }).addTo(map);
     showDetail(`<h2 style="padding-right:36px">這裡可能有什麼礦？</h2><p class="coords" style="margin-top:0">約 ${Math.abs(w.lat).toFixed(1)}°${w.lat < 0 ? 'S' : 'N'}，${Math.abs(w.lng).toFixed(1)}°${w.lng < 0 ? 'W' : 'E'}</p>${body}`);
+    pin = L.marker(ll, { interactive: false, icon: L.divIcon({ className: 'pin', iconSize: [22, 22] }) }).addTo(map);
   }
   map.on('click', (e) => ask(e.latlng));
 
