@@ -14,10 +14,12 @@
     DEP.push({ id: q, zh, en: en || zh, country, lat: +lat, lng: +lng, ms: ms.split(','), type: '', note: '', key: false });
   });
   DEP.forEach((d) => { d.text = [d.zh, d.en, d.country, d.ms.map((m) => M[m].zh + ' ' + M[m].en).join(' '), T[d.type]?.zh].join(' ').toLowerCase(); });
+  /* 照片：[檔名, 說明, 作者, 授權, 授權網址, 來源頁] */
+  const photo = (p, alt) => p ? `<figure><img src="${esc(p[0])}" alt="${esc(alt)}" onerror="this.parentNode.remove()"><figcaption>${p[1] ? esc(p[1]) + '。' : ''}${p[2] ? '作者：' + esc(p[2]) : '作者見來源頁'}・${p[4] ? `<a href="${esc(p[4])}" target="_blank" rel="noopener">${esc(p[3])}</a>` : esc(p[3] === 'Public domain' ? '公有領域' : p[3])}・<a href="${esc(p[5])}" target="_blank" rel="noopener">Wikimedia Commons</a></figcaption></figure>` : '';
   const byId = new Map(DEP.map((d) => [d.id, d]));
   const KEY = DEP.filter((d) => d.key);
 
-  const state = { m: new Set(), t: '', q: '', sel: null, base: 'map', wiki: true };
+  const state = { m: new Set(), t: '', q: '', sel: null, base: 'map', wiki: true, h: '' };
   const typeOrder = Object.entries(T).sort((a, b) => a[1].x - b[1].x).map(([k]) => k);
 
   /* ---------- 地圖 ---------- */
@@ -59,7 +61,7 @@
     if (!dots.has(d.id)) {
       const k = new Dot([d.lat, d.lng], { renderer });
       k.bindTooltip(() => `<b>${esc(d.zh || d.en)}</b> ${d.ms.map((m) => M[m].zh).join('、')}`, { direction: 'top', offset: [0, -6] });
-      k.on('click', () => select(d.id, false)); dots.set(d.id, k);
+      k.on('click', (e) => { L.DomEvent.stop(e); select(d.id, false); }); dots.set(d.id, k);
     }
     return dots.get(d.id);
   }
@@ -88,25 +90,32 @@
   }
   function hint() {
     const h = $('#hint'); let html = '';
-    if (state.m.size === 1) { const k = [...state.m][0]; html = `<strong>${M[k].zh}特別常出現在</strong>${M[k].where} <a href="#/minerals/${k}">為什麼？怎麼找？</a>`; }
+    if (state.h) html = predict.hintHtml();
+    else if (state.m.size === 1) { const k = [...state.m][0]; html = `<strong>${M[k].zh}特別常出現在</strong>${M[k].where} <a href="#/minerals/${k}">為什麼？怎麼找？</a>`; }
     else if (state.t) html = `<strong>${T[state.t].zh}</strong>${T[state.t].how} <a href="#/origin/${state.t}">看剖面圖</a>`;
     h.innerHTML = html; h.hidden = !html || !!state.sel;
   }
   function select(id, fly) {
     const old = byId.get(state.sel); state.sel = id; if (old && layer.hasLayer(dotFor(old))) restyle(old);
     const el = $('#detail'), d = byId.get(id);
-    el.hidden = !d; hint(); if (!d) return;
+    predict.clearPin(); el.hidden = !d; hint(); if (!d) return;
     restyle(d); dotFor(d).bringToFront();
     const t = T[d.type], m0 = shown(d);
     el.innerHTML = `<button class="close" type="button" aria-label="關閉">×</button>
       <header><span class="sym" style="--c:${color(m0)}">${M[m0].sym}</span><div><h2>${esc(d.zh || d.en)}</h2><p>${d.zh && d.zh !== d.en ? esc(d.en) + '<br>' : ''}${esc(d.country)}</p></div></header>
+      ${photo(d.key && window.PHOTOS.d[d.en], (d.zh || d.en) + '的照片')}
       ${d.note ? `<p class="say">${esc(d.note)}</p>` : ''}
       <div class="tags">${d.ms.map((m) => `<a class="tag" style="--c:${color(m)}" href="#/minerals/${m}">${M[m].zh}</a>`).join('')}</div>
       ${t ? `<div class="box"><h3>${t.zh}</h3><p>${t.how}</p><p><b>怎麼判斷：</b>${t.clue}</p><a href="#/origin/${d.type}">看它在地殼的哪裡</a></div>` : `<div class="box"><h3>${M[m0].zh}為什麼會在這種地方？</h3><p>${M[m0].why}</p><a href="#/minerals/${m0}">看${M[m0].zh}的完整介紹</a></div>`}
       <p class="coords">約 ${Math.abs(d.lat).toFixed(2)}°${d.lat < 0 ? 'S' : 'N'}，${Math.abs(d.lng).toFixed(2)}°${d.lng < 0 ? 'W' : 'E'}${d.key ? '' : `・資料：<a href="https://www.wikidata.org/wiki/${d.id}" target="_blank" rel="noopener">Wikidata</a>`}</p>
       <p><button class="btn" type="button" id="toSat">用衛星圖看現場</button></p>`;
     el.scrollTop = 0;
-    if (fly) { map.setView([d.lat, d.lng], Math.max(map.getZoom(), 5)); if (innerWidth <= 820) map.panBy([0, 120], { animate: false }); }
+    if (fly) { map.setView([d.lat, d.lng], Math.max(map.getZoom(), 5), { animate: false }); if (innerWidth <= 820) map.panBy([0, Math.round(map.getSize().y * 0.31)], { animate: false }); }
+  }
+
+  function showDetail(html) {
+    select(null); if (!html) return;
+    const el = $('#detail'); el.innerHTML = '<button class="close" type="button" aria-label="關閉">×</button>' + html; el.hidden = false; el.scrollTop = 0; $('#hint').hidden = true;
   }
 
   /* ---------- 篩選面板 ---------- */
@@ -116,13 +125,13 @@
   $('#srcField').innerHTML = `<label class="check"><input type="checkbox" id="wiki" checked><span>顯示其他礦山（小點，${nWiki.toLocaleString()} 處，來自 Wikidata，沒有標註礦床類型）</span></label>`;
   $('#wiki').addEventListener('change', (e) => { state.wiki = e.target.checked; select(null); refresh(); });
   const syncHash = () => {
-    const p = new URLSearchParams(); if (state.m.size) p.set('m', [...state.m].join(',')); if (state.t) p.set('t', state.t); if (state.base === 'sat') p.set('b', 'sat');
+    const p = new URLSearchParams(); if (state.m.size) p.set('m', [...state.m].join(',')); if (state.t) p.set('t', state.t); if (state.base === 'sat') p.set('b', 'sat'); if (state.h) p.set('h', state.h);
     const s = decodeURIComponent(p.toString()); history.replaceState(null, '', '#/map' + (s ? '?' + s : ''));
   };
   $('#chips').addEventListener('click', (e) => { const b = e.target.closest('.chip'); if (!b) return; const k = b.dataset.m; state.m.has(k) ? state.m.delete(k) : state.m.add(k); select(null); refresh(); syncHash(); });
   $('#typeSel').addEventListener('change', (e) => { state.t = e.target.value; select(null); refresh(); syncHash(); });
   $('#q').addEventListener('input', (e) => { state.q = e.target.value.trim().toLowerCase(); refresh(); });
-  $('#resetFilters').addEventListener('click', () => { state.m.clear(); state.t = ''; state.q = ''; $('#q').value = ''; select(null); refresh(); syncHash(); });
+  $('#resetFilters').addEventListener('click', () => { state.m.clear(); state.t = ''; state.q = ''; $('#q').value = ''; predict.set(''); select(null); refresh(); syncHash(); });
   const openF = (o) => { $('#filters').classList.toggle('open', o); (o ? $('#closeFilters') : $('#openFilters')).focus(); };
   $('#openFilters').addEventListener('click', () => openF(true));
   $('#closeFilters').addEventListener('click', () => openF(false));
@@ -132,7 +141,9 @@
     if (e.target.closest('.close')) select(null);
     if (e.target.id === 'toSat') { const d = byId.get(state.sel); setBase('sat'); map.setView([d.lat, d.lng], 13); syncHash(); }
   });
-  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { if ($('#filters').classList.contains('open')) openF(false); else if (state.sel) select(null); } });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { if ($('#filters').classList.contains('open')) openF(false); else if (!$('#detail').hidden) select(null); } });
+
+  const predict = window.initPredict({ map, state, DEP, T, esc, showDetail, refresh, sync: syncHash });
 
   /* ---------- 礦產知識 ---------- */
   $('#tiles').innerHTML = Object.entries(M).map(([k, m]) => `<a class="tile" style="--c:${color(k)}" href="#/minerals/${k}" data-k="${k}"><b>${m.sym}</b><span>${m.zh}</span></a>`).join('');
@@ -143,7 +154,7 @@
     const el = $('#mineral'); el.style.setProperty('--c', color(k));
     el.innerHTML = `<div class="m-head"><h2>${m.zh}<small>${m.en}</small></h2><a class="btn" href="#/map?m=${k}">在地圖上看 ${ds.length} 處</a></div>
       <div class="m-grid"><div class="qa"><h3>特別會在哪裡發現？</h3><p>${m.where}</p><h3>為什麼在那裡？</h3><p>${m.why}</p><h3>地質學家看什麼線索？</h3><p>${m.clue}</p><h3>用在哪裡？</h3><p>${m.use}</p></div>
-      <div><svg class="mini" viewBox="0 0 720 290" role="img" aria-label="${m.zh}礦床的世界分布"><path d="${window.WORLD_PATH}"/>${ds.map((d) => `<circle cx="${((d.lng + 180) * 2).toFixed(1)}" cy="${((84 - d.lat) * 2).toFixed(1)}" r="${d.key ? 6 : 3}" fill="${color(k)}" fill-opacity="${d.key ? 0.85 : 0.55}" stroke="#fff" stroke-width="${d.key ? 1.2 : 0.4}"/>`).join('')}</svg>
+      <div>${photo(window.PHOTOS.m[k], m.zh + '的礦石照片')}<svg class="mini" viewBox="0 0 720 290" role="img" aria-label="${m.zh}礦床的世界分布"><path d="${window.WORLD_PATH}"/>${ds.map((d) => `<circle cx="${((d.lng + 180) * 2).toFixed(1)}" cy="${((84 - d.lat) * 2).toFixed(1)}" r="${d.key ? 6 : 3}" fill="${color(k)}" fill-opacity="${d.key ? 0.85 : 0.55}" stroke="#fff" stroke-width="${d.key ? 1.2 : 0.4}"/>`).join('')}</svg>
       <h3 style="margin-top:18px">主要成因類型</h3><ul class="plain">${m.types.map((t) => `<li><a href="#/origin/${t}">${T[t].zh}</a> <span>${T[t].where}</span></li>`).join('')}</ul>
       <h3 style="margin-top:18px">代表礦床</h3><ul class="plain">${prim.map((d) => `<li><a href="#/map?d=${encodeURIComponent(d.en)}">${esc(d.zh)}</a> <span>${esc(d.country)}</span></li>`).join('')}</ul></div></div>`;
     if (scroll) el.scrollIntoView();
@@ -167,15 +178,16 @@
   /* ---------- 怎麼找礦 ---------- */
   $('#steps').innerHTML = window.STEPS.map((s) => `<li><h3>${s.t}</h3><small>${s.s}</small><p>${s.b}</p><p class="ask">這一步要回答：${s.q}</p></li>`).join('');
   $('#stories').innerHTML = window.STORIES.map((s) => `<article><h3>${s.t}</h3><p>${s.b}</p><a href="#/map?d=${encodeURIComponent(s.d)}">在地圖上看</a></article>`).join('');
-  $('#about-body').innerHTML = `<p>大點是 ${KEY.length} 處精選礦床，涵蓋 ${Object.keys(M).length} 種礦產，由公開的地質知識整理而成，挑的是規模大、有代表性，或故事特別的，包含已關閉與尚未開發的。</p>
+  $('#about-body').innerHTML = `<p>大點是 ${KEY.length} 處精選礦床（其中 ${Object.keys(window.PHOTOS.d).length} 處附照片），涵蓋 ${Object.keys(M).length} 種礦產，由公開的地質知識整理而成，挑的是規模大、有代表性，或故事特別的，包含已關閉與尚未開發的。</p>
     <p>小點是 ${nWiki.toLocaleString()} 處礦山，取自 <a href="https://www.wikidata.org/">Wikidata</a>（CC0，2026 年 12 月），涵蓋中小型與歷史礦場。過於密集的地方已抽稀。各國收錄程度差很多，點多不一定代表礦多，也可能只是資料較齊全。世界上已知的礦點有數十萬處，這裡不是完整清單。</p>
     <p>座標是礦區的概略位置，礦種依主要產品簡化，部分礦床的成因在學界仍有不同看法。內容供學習使用，請勿當作投資、導航或採集依據。</p>
+    <p>照片來自 <a href="https://commons.wikimedia.org/">Wikimedia Commons</a>，已縮小尺寸，作者與授權標在每張照片下方。</p>
     <p>底圖來自 OpenStreetMap 與 Esri World Imagery，地圖元件為 Leaflet，小地圖輪廓為 Natural Earth。</p>`;
 
   /* ---------- 路由 ---------- */
   function route() {
     const [path, qs] = location.hash.replace(/^#\/?/, '').split('?'); const [v0, arg] = path.split('/');
-    const v = ['map', 'minerals', 'origin', 'explore'].includes(v0) ? v0 : 'map';
+    const v = ['map', 'minerals', 'origin', 'explore', 'predict'].includes(v0) ? v0 : 'map';
     $$('.view').forEach((e) => { e.hidden = e.id !== 'view-' + v; });
     $$('.top nav a').forEach((a) => (a.dataset.view === v ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')));
     if (v === 'map') {
@@ -184,10 +196,15 @@
         const p = new URLSearchParams(qs), d = KEY.find((x) => x.en === p.get('d'));
         state.m = new Set((p.get('m') || '').split(',').filter((k) => M[k])); state.t = T[p.get('t')] ? p.get('t') : ''; state.q = ''; $('#q').value = '';
         if (p.get('b') === 'sat') setBase('sat');
+        const own = !!p.get('h') && !p.get('m') && !p.get('t'), c = (p.get('c') || '').split(',').map(Number);
+        predict.set(p.get('h') || '', own).then(() => { if (state.h) hint(); });
+        if (c.length === 2 && c.every(Number.isFinite)) { select(null); refresh(); map.setView(c, 5); return; }
+        if (own) { select(null); refresh(); map.setView([18, 15], innerWidth <= 820 ? 1 : 2); return; }
         select(null); refresh(!d && (state.m.size || state.t)); if (d) select(d.id, true);
       } else refresh();
     } else if (v === 'minerals') mineral(M[arg] ? arg : 'au', !!M[arg]);
     else if (v === 'origin') { const k = T[arg] ? arg : 'porphyry'; typeCard(k); centerSpot(k); }
+    else if (v === 'predict') predict.page(arg);
     if (v !== 'map' && !arg) $('#view-' + v).scrollTop = 0;
   }
   setBase('map'); addEventListener('hashchange', route); route();

@@ -31,6 +31,7 @@
     <a href="#/minerals" data-view="minerals">礦產知識</a>
     <a href="#/origin" data-view="origin">成因剖面</a>
     <a href="#/explore" data-view="explore">怎麼找礦</a>
+    <a href="#/predict" data-view="predict">潛力預測</a>
   </nav>
 </header>
 
@@ -44,6 +45,7 @@
       <div class="row"><h2>礦種</h2><button id="resetFilters" class="btn-quiet" type="button">顯示全部</button></div>
       <div id="chips"></div>
       <label class="field"><span>礦床類型</span><select id="typeSel"></select></label>
+      <div id="heatField"></div>
       <div id="srcField"></div>
       <div class="row"><h2 id="count" aria-live="polite"></h2></div>
       <ul id="list" class="list"></ul>
@@ -95,12 +97,22 @@
     <div id="about-body"></div>
   </div>
 </main>
+<main id="view-predict" class="view page" hidden>
+  <div class="wrap narrow">
+    <h1>哪裡可能還有礦？</h1>
+    <p class="lead">讓電腦學習已知礦床周圍的地質條件，再到全世界找相似的地方。每個候選區都附上人工判讀，包括我們認為電腦猜錯的。</p>
+    <div id="predict-body"></div>
+  </div>
+</main>
 <noscript><p style="padding:2rem">這個網站需要 JavaScript 才能顯示地圖。</p></noscript>
 <script src="vendor/leaflet/leaflet.js"></script>
 <script src="js/deposits.js"></script>
 <script src="js/wikidata.js"></script>
 <script src="js/knowledge.js"></script>
 <script src="js/world.js"></script>
+<script src="js/photos.js"></script>
+<script src="js/predict-notes.js"></script>
+<script src="js/predict.js"></script>
 <script src="js/section.js"></script>
 <script src="js/app.js"></script>
 </body>
