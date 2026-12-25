@@ -35,7 +35,7 @@ window.initPredict = function ({ map, state, DEP, T, esc, showDetail, refresh, s
     if (!m) return;
     if (own) { state.m = new Set(N[m].filter.m || []); state.t = N[m].filter.t; }
     try { await load(); } catch { state.h = ''; $('#heatSel').value = ''; const h = $('#hint'); h.hidden = false; h.textContent = '預測資料下載失敗，請檢查網路後再選一次。'; return; }
-    if (state.h !== m) return; layer = new Heat({ pane: 'heat', m, noWrap: false, maxNativeZoom: 7, maxZoom: 18 }).addTo(map);
+    if (state.h !== m) return; layer = new Heat({ pane: 'heat', m, noWrap: false, maxNativeZoom: 7, maxZoom: 20 }).addTo(map);
   }
   $('#heatSel').addEventListener('change', async (e) => { const m = e.target.value; if (!m) { state.t = ''; state.m = new Set(); } await set(m, true); showDetail(null); refresh(); sync(); });
   const hintHtml = () => state.h && N[state.h] ? `<strong>哪裡可能還有${N[state.h].zh}？</strong><span class="ramp">${[2, 3, 4, 5].map((i) => `<i style="background:${COL[i]}"></i>${LV[i]}`).join('')}</span>顏色越深，地質條件越像已知礦床。<b>點地圖任一處</b>，看那裡可能有什麼。 <a href="#/predict/${state.h}">怎麼算的？</a>` : '';
@@ -60,6 +60,7 @@ window.initPredict = function ({ map, state, DEP, T, esc, showDetail, refresh, s
     pin = L.marker(ll, { interactive: false, icon: L.divIcon({ className: 'pin', iconSize: [22, 22] }) }).addTo(map);
   }
   map.on('click', (e) => ask(e.latlng));
+  map.on('moveend', () => { if (pin) { const p = pin.getLatLng(), k = Math.round((map.getCenter().lng - p.lng) / 360); if (k) pin.setLatLng([p.lat, p.lng + 360 * k]); } });
 
   /* 說明頁 */
   async function page(arg) {

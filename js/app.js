@@ -23,16 +23,49 @@
   const typeOrder = Object.entries(T).sort((a, b) => a[1].x - b[1].x).map(([k]) => k);
 
   /* ---------- 地圖 ---------- */
-  const map = L.map('map', { center: [18, 15], zoom: innerWidth <= 820 ? 1 : 2, minZoom: 1, maxZoom: 17, worldCopyJump: true, preferCanvas: true, zoomControl: false });
+  const map = L.map('map', { center: [18, 15], zoom: innerWidth <= 820 ? 1 : 2, minZoom: 1, maxZoom: 20, maxBounds: [[-85.05, -1e5], [85.05, 1e5]], maxBoundsViscosity: 1, preferCanvas: true, zoomControl: false });
   L.control.zoom({ position: 'topleft', zoomInTitle: '放大', zoomOutTitle: '縮小' }).addTo(map);
+  /* 回到全世界：縮放到整個世界都看得到，並轉回離目前最近的那一份世界 */
+  const goWorld = () => {
+    const x = map.getSize().x || innerWidth, z = x < 1000 ? Math.max(0, Math.log2(x / 256)) : x < 2000 ? 2 : 3, snap = map.options.zoomSnap;
+    map.options.minZoom = Math.min(1, z); map.options.zoomSnap = 0; // 窄螢幕用非整數縮放，讓世界剛好等於畫面寬
+    map.setView([18, (x < 1000 ? 0 : 15) + 360 * Math.round(map.getCenter().lng / 360)], z, { animate: false }); map.options.zoomSnap = snap;
+  };
+  const Home = L.Control.extend({
+    onAdd() {
+      const box = L.DomUtil.create('div', 'leaflet-bar home'), b = L.DomUtil.create('button', '', box); b.type = 'button'; b.title = '回到全世界'; b.setAttribute('aria-label', '回到全世界');
+      b.innerHTML = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 4 6 4 9s-1 6-4 9c-3-3-4-6-4-9s1-6 4-9z"/></svg>';
+      L.DomEvent.disableClickPropagation(box); L.DomEvent.on(b, 'click', () => { if (state.sel || !$('#detail').hidden) select(null); goWorld(); }); return box;
+    },
+  });
+  new Home({ position: 'topleft' }).addTo(map);
   L.control.scale({ imperial: false, position: 'bottomright' }).addTo(map);
   map.attributionControl.setPrefix('<a href="https://leafletjs.com">Leaflet</a>');
   const esri = 'https://server.arcgisonline.com/ArcGIS/rest/services/';
+  /* 衛星影像各地最深的層級不同。缺圖時改用上一層的影像放大，不顯示灰色空白圖 */
+  const missing = new Set();
+  const Sat = L.TileLayer.extend({
+    createTile(co, done) {
+      const box = L.DomUtil.create('div'), img = L.DomUtil.create('img', '', box); box.style.overflow = 'hidden'; img.alt = '';
+      let up = 0;
+      const next = () => {
+        for (let u = up; u <= 8; u++) if (missing.has(`${co.z - u}/${co.x >> u}/${co.y >> u}`)) up = u + 1;
+        const n = 2 ** up;
+        img.style.cssText = `position:absolute;max-width:none;width:${256 * n}px;height:${256 * n}px;left:${-256 * (co.x % n)}px;top:${-256 * (co.y % n)}px`;
+        img.src = `${esri}World_Imagery/MapServer/tile/${co.z - up}/${co.y >> up}/${co.x >> up}?blankTile=false`;
+      };
+      img.onload = () => done(null, box);
+      img.onerror = () => { if (co.z - up > 12 && up < 8) { missing.add(`${co.z - up}/${co.x >> up}/${co.y >> up}`); next(); } else done(new Error('tile'), box); };
+      next(); return box;
+    },
+    _abortLoading() { L.GridLayer.prototype._abortLoading?.call(this); },
+    _removeTile(key) { const t = this._tiles[key], i = t && t.el.firstChild; if (i) { i.onload = i.onerror = null; if (!i.complete) i.removeAttribute('src'); } return L.GridLayer.prototype._removeTile.call(this, key); },
+  });
   const bases = {
-    map: L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> 貢獻者' }),
+    map: L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxNativeZoom: 19, maxZoom: 20, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> 貢獻者' }),
     sat: L.layerGroup([
-      L.tileLayer(esri + 'World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 18, attribution: '影像 &copy; Esri, Maxar, Earthstar Geographics' }),
-      L.tileLayer(esri + 'Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}', { maxZoom: 18 }),
+      new Sat('', { maxZoom: 20, attribution: '影像 &copy; Esri, Maxar, Earthstar Geographics' }),
+      L.tileLayer(esri + 'Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}', { maxNativeZoom: 19, maxZoom: 20 }),
     ]),
   };
   function setBase(b) {
@@ -41,18 +74,39 @@
     $$('.basemap button').forEach((x) => x.setAttribute('aria-pressed', x.dataset.base === b));
   }
 
+  /* 地圖可以一直往左右拉：每個點在畫面內的每一份世界上都畫一次 */
+  const worldPx = () => 256 * 2 ** map.getZoom();
+  const nearLng = (lng, ref = map.getCenter().lng) => lng + 360 * Math.round((ref - lng) / 360);
   const Dot = L.CircleMarker.extend({
+    _updateBounds() { L.CircleMarker.prototype._updateBounds.call(this); this._pxBounds.min.x = -Infinity; this._pxBounds.max.x = Infinity; },
+    _containsPoint(p) { const W = worldPx(), dx = p.x - this._point.x; return Math.hypot(dx - W * Math.round(dx / W), p.y - this._point.y) <= this._radius + this._clickTolerance(); },
     _updatePath() {
-      const r = this._renderer; r._updateCircle(this);
+      const r = this._renderer; if (!r._drawing) return;
+      const o = this._point, b = r._bounds, W = worldPx(), m = this._radius + 6;
+      for (let k = Math.ceil((b.min.x - m - o.x) / W); o.x + k * W <= b.max.x + m; k++) { this._point = L.point(o.x + k * W, o.y); this._drawOne(r); }
+      this._point = o;
+    },
+    _drawOne(r) {
+      r._updateCircle(this);
       if (!r._drawing || this._empty() || !this.options.sym || this._radius < 9) return;
       const c = r._ctx, p = this._point; c.save(); c.globalAlpha = 1; c.fillStyle = '#fff';
       c.font = `700 ${Math.round(this._radius * 0.98)}px system-ui,"PingFang TC","Noto Sans TC",sans-serif`;
       c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(this.options.sym, p.x, p.y + 0.5); c.restore();
     },
   });
-  const renderer = L.canvas({ padding: 0.3, tolerance: 5 });
+  const Endless = L.Canvas.extend({
+    _extendRedrawBounds(l) { L.Canvas.prototype._extendRedrawBounds.call(this, l); const r = this._redrawBounds; if (r) { r.min.x = this._bounds.min.x; r.max.x = this._bounds.max.x; } },
+  });
+  const renderer = new Endless({ padding: 0.3, tolerance: 5 });
+  /* 拖曳途中超出已畫好的範圍就立刻補畫，不等放開手指 */
+  map.on('move', () => {
+    if (!renderer._bounds || map._animatingZoom || renderer._zoom !== map.getZoom()) return;
+    const a = map.containerPointToLayerPoint([0, 0]), z = map.getSize(), b = renderer._bounds;
+    if (a.x < b.min.x || a.y < b.min.y || a.x + z.x > b.max.x || a.y + z.y > b.max.y) renderer._update();
+  });
+  const tip = L.tooltip({ direction: 'top', offset: [0, -6] });
   const layer = L.layerGroup().addTo(map);
-  const radius = (d) => { const z = map.getZoom(); return (d.key ? [3.5, 3.5, 5, 6.5, 9, 11][Math.min(z, 5)] : [1.3, 1.3, 2, 2.8, 4, 6][Math.min(z, 5)]) + (state.sel === d.id ? 4 : 0); };
+  const radius = (d) => { const z = Math.floor(map.getZoom()); return (d.key ? [3.5, 3.5, 5, 6.5, 9, 11][Math.min(z, 5)] : [1.3, 1.3, 2, 2.8, 4, 6][Math.min(z, 5)]) + (state.sel === d.id ? 4 : 0); };
   /* 篩選中的礦種優先當作顯示符號 */
   const shown = (d) => d.ms.find((m) => state.m.has(m)) || d.ms[0];
   const dots = new Map();
@@ -60,7 +114,8 @@
   function dotFor(d) {
     if (!dots.has(d.id)) {
       const k = new Dot([d.lat, d.lng], { renderer });
-      k.bindTooltip(() => `<b>${esc(d.zh || d.en)}</b> ${d.ms.map((m) => M[m].zh).join('、')}`, { direction: 'top', offset: [0, -6] });
+      k.on('mouseover', (e) => tip.setLatLng([d.lat, nearLng(d.lng, map.mouseEventToLatLng(e.originalEvent).lng)]).setContent(`<b>${esc(d.zh || d.en)}</b> ${d.ms.map((m) => M[m].zh).join('、')}`).addTo(map));
+      k.on('mouseout remove', () => tip.remove());
       k.on('click', (e) => { L.DomEvent.stop(e); select(d.id, false); }); dots.set(d.id, k);
     }
     return dots.get(d.id);
@@ -110,7 +165,7 @@
       <p class="coords">約 ${Math.abs(d.lat).toFixed(2)}°${d.lat < 0 ? 'S' : 'N'}，${Math.abs(d.lng).toFixed(2)}°${d.lng < 0 ? 'W' : 'E'}${d.key ? '' : `・資料：<a href="https://www.wikidata.org/wiki/${d.id}" target="_blank" rel="noopener">Wikidata</a>`}</p>
       <p><button class="btn" type="button" id="toSat">用衛星圖看現場</button></p>`;
     el.scrollTop = 0;
-    if (fly) { map.setView([d.lat, d.lng], Math.max(map.getZoom(), 5), { animate: false }); if (innerWidth <= 820) map.panBy([0, Math.round(map.getSize().y * 0.31)], { animate: false }); }
+    if (fly) { map.setView([d.lat, nearLng(d.lng)], Math.max(map.getZoom(), 5), { animate: false }); if (innerWidth <= 820) map.panBy([0, Math.round(map.getSize().y * 0.31)], { animate: false }); }
   }
 
   function showDetail(html) {
@@ -139,7 +194,7 @@
   $('.basemap').addEventListener('click', (e) => { const b = e.target.closest('[data-base]'); if (b) { setBase(b.dataset.base); syncHash(); } });
   $('#detail').addEventListener('click', (e) => {
     if (e.target.closest('.close')) select(null);
-    if (e.target.id === 'toSat') { const d = byId.get(state.sel); setBase('sat'); map.setView([d.lat, d.lng], 13); syncHash(); }
+    if (e.target.id === 'toSat') { const d = byId.get(state.sel); setBase('sat'); map.setView([d.lat, nearLng(d.lng)], 13); syncHash(); }
   });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { if ($('#filters').classList.contains('open')) openF(false); else if (!$('#detail').hidden) select(null); } });
 
@@ -199,7 +254,7 @@
         const own = !!p.get('h') && !p.get('m') && !p.get('t'), c = (p.get('c') || '').split(',').map(Number);
         predict.set(p.get('h') || '', own).then(() => { if (state.h) hint(); });
         if (c.length === 2 && c.every(Number.isFinite)) { select(null); refresh(); map.setView(c, 5); return; }
-        if (own) { select(null); refresh(); map.setView([18, 15], innerWidth <= 820 ? 1 : 2); return; }
+        if (own) { select(null); refresh(); goWorld(); return; }
         select(null); refresh(!d && (state.m.size || state.t)); if (d) select(d.id, true);
       } else refresh();
     } else if (v === 'minerals') mineral(M[arg] ? arg : 'au', !!M[arg]);
