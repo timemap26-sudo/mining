@@ -21,6 +21,7 @@ python3 -m http.server 8000
 | `js/knowledge.js` | 礦種、礦床類型、探勘步驟、故事 |
 | `js/predict.js`、`js/predict-notes.js` | 潛力預測的圖層、查詢與人工判讀 |
 | `data/predict.json` | 由 `tools/predict.py` 產生的模型結果 |
+| `js/rankings.js`、`js/rank.js` | 各國與礦區產量排名（資料由 `tools/build-rankings.py` 產生，來源寫在檔案開頭） |
 | `js/photos.js`、`img/photos/` | 照片與作者、授權資訊 |
 | `js/section.js` | 地殼剖面圖 |
 | `js/app.js` | 地圖、篩選、頁面切換 |

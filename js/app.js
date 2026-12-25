@@ -123,8 +123,9 @@
   const restyle = (d) => { const k = dotFor(d), s = styleOf(d); k.options.sym = s.sym; k.setStyle(s); k.setRadius(s.radius); };
   map.on('zoomend', () => layer.eachLayer((k) => { if (k._dep) restyle(k._dep); }));
 
+  const NATIONS = new Set(DEP.map((d) => d.country)); // 關鍵字剛好是國名時只比對國家，避免「幾內亞」也找到巴布亞紐幾內亞
   const match = (d, skipM) => (skipM || !state.m.size || d.ms.some((m) => state.m.has(m))) && (!state.t || d.type === state.t)
-    && (!state.q || state.q.split(/\s+/).every((w) => d.text.includes(w))) && (d.key || state.wiki);
+    && (!state.q || (NATIONS.has(state.q) ? d.country === state.q : state.q.split(/\s+/).every((w) => d.text.includes(w)))) && (d.key || state.wiki);
   let visible = [];
   const LIMIT = 150;
   function refresh(fit) {
@@ -200,6 +201,8 @@
 
   const predict = window.initPredict({ map, state, DEP, T, esc, showDetail, refresh, sync: syncHash });
 
+  const rank = window.initRank({ M, KEY, DEP, color, esc });
+
   /* ---------- 礦產知識 ---------- */
   $('#tiles').innerHTML = Object.entries(M).map(([k, m]) => `<a class="tile" style="--c:${color(k)}" href="#/minerals/${k}" data-k="${k}"><b>${m.sym}</b><span>${m.zh}</span></a>`).join('');
   function mineral(k, scroll) {
@@ -207,7 +210,7 @@
       .map((d, i) => [d, (d.ms[0] === k ? 0 : 1000) + (m.types.indexOf(d.type) + 1 || 99) * 10 + i / 1000]).sort((a, b) => a[1] - b[1]).map((x) => x[0]).slice(0, 6);
     $$('.tile').forEach((t) => (t.dataset.k === k ? t.setAttribute('aria-current', 'true') : t.removeAttribute('aria-current')));
     const el = $('#mineral'); el.style.setProperty('--c', color(k));
-    el.innerHTML = `<div class="m-head"><h2>${m.zh}<small>${m.en}</small></h2><a class="btn" href="#/map?m=${k}">在地圖上看 ${ds.length} 處</a></div>
+    el.innerHTML = `<div class="m-head"><h2>${m.zh}<small>${m.en}</small></h2><div class="acts"><a class="btn btn-line" href="#/rank/${k}">產量排名</a><a class="btn" href="#/map?m=${k}">在地圖上看 ${ds.length} 處</a></div></div>
       <div class="m-grid"><div class="qa"><h3>特別會在哪裡發現？</h3><p>${m.where}</p><h3>為什麼在那裡？</h3><p>${m.why}</p><h3>地質學家看什麼線索？</h3><p>${m.clue}</p><h3>用在哪裡？</h3><p>${m.use}</p></div>
       <div>${photo(window.PHOTOS.m[k], m.zh + '的礦石照片')}<svg class="mini" viewBox="0 0 720 290" role="img" aria-label="${m.zh}礦床的世界分布"><path d="${window.WORLD_PATH}"/>${ds.map((d) => `<circle cx="${((d.lng + 180) * 2).toFixed(1)}" cy="${((84 - d.lat) * 2).toFixed(1)}" r="${d.key ? 6 : 3}" fill="${color(k)}" fill-opacity="${d.key ? 0.85 : 0.55}" stroke="#fff" stroke-width="${d.key ? 1.2 : 0.4}"/>`).join('')}</svg>
       <h3 style="margin-top:18px">主要成因類型</h3><ul class="plain">${m.types.map((t) => `<li><a href="#/origin/${t}">${T[t].zh}</a> <span>${T[t].where}</span></li>`).join('')}</ul>
@@ -237,29 +240,31 @@
     <p>小點是 ${nWiki.toLocaleString()} 處礦山，取自 <a href="https://www.wikidata.org/">Wikidata</a>（CC0，2026 年 12 月），涵蓋中小型與歷史礦場。過於密集的地方已抽稀。各國收錄程度差很多，點多不一定代表礦多，也可能只是資料較齊全。世界上已知的礦點有數十萬處，這裡不是完整清單。</p>
     <p>座標是礦區的概略位置，礦種依主要產品簡化，部分礦床的成因在學界仍有不同看法。內容供學習使用，請勿當作投資、導航或採集依據。</p>
     <p>照片來自 <a href="https://commons.wikimedia.org/">Wikimedia Commons</a>，已縮小尺寸，作者與授權標在每張照片下方。</p>
+    <p><a href="#/rank">產量排名</a>的各國數字主要來自美國地質調查局，礦區數字來自 GlobalData 的估計，來源列在每個排名下方。</p>
     <p>底圖來自 OpenStreetMap 與 Esri World Imagery，地圖元件為 Leaflet，小地圖輪廓為 Natural Earth。</p>`;
 
   /* ---------- 路由 ---------- */
   function route() {
     const [path, qs] = location.hash.replace(/^#\/?/, '').split('?'); const [v0, arg] = path.split('/');
-    const v = ['map', 'minerals', 'origin', 'explore', 'predict'].includes(v0) ? v0 : 'map';
+    const v = ['map', 'minerals', 'origin', 'explore', 'predict', 'rank'].includes(v0) ? v0 : 'map';
     $$('.view').forEach((e) => { e.hidden = e.id !== 'view-' + v; });
     $$('.top nav a').forEach((a) => (a.dataset.view === v ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')));
     if (v === 'map') {
       map.invalidateSize();
       if (qs !== undefined) {
-        const p = new URLSearchParams(qs), d = KEY.find((x) => x.en === p.get('d'));
-        state.m = new Set((p.get('m') || '').split(',').filter((k) => M[k])); state.t = T[p.get('t')] ? p.get('t') : ''; state.q = ''; $('#q').value = '';
+        const p = new URLSearchParams(qs), d = KEY.find((x) => x.en === p.get('d')) || byId.get(p.get('d'));
+        state.m = new Set((p.get('m') || '').split(',').filter((k) => M[k])); state.t = T[p.get('t')] ? p.get('t') : ''; state.q = (p.get('q') || '').trim().toLowerCase(); $('#q').value = state.q;
         if (p.get('b') === 'sat') setBase('sat');
         const own = !!p.get('h') && !p.get('m') && !p.get('t'), c = (p.get('c') || '').split(',').map(Number);
         predict.set(p.get('h') || '', own).then(() => { if (state.h) hint(); });
         if (c.length === 2 && c.every(Number.isFinite)) { select(null); refresh(); map.setView(c, 5); return; }
         if (own) { select(null); refresh(); goWorld(); return; }
-        select(null); refresh(!d && (state.m.size || state.t)); if (d) select(d.id, true);
+        select(null); refresh(!d && (state.m.size || state.t || state.q)); if (d) select(d.id, true);
       } else refresh();
     } else if (v === 'minerals') mineral(M[arg] ? arg : 'au', !!M[arg]);
     else if (v === 'origin') { const k = T[arg] ? arg : 'porphyry'; typeCard(k); centerSpot(k); }
     else if (v === 'predict') predict.page(arg);
+    else if (v === 'rank') rank.page(M[arg] ? arg : 'au', !!M[arg]);
     if (v !== 'map' && !arg) $('#view-' + v).scrollTop = 0;
   }
   setBase('map'); addEventListener('hashchange', route); route();

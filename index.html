@@ -29,6 +29,7 @@
   <nav aria-label="主選單">
     <a href="#/map" data-view="map">地圖</a>
     <a href="#/minerals" data-view="minerals">礦產知識</a>
+    <a href="#/rank" data-view="rank">產量排名</a>
     <a href="#/origin" data-view="origin">成因剖面</a>
     <a href="#/explore" data-view="explore">怎麼找礦</a>
     <a href="#/predict" data-view="predict">潛力預測</a>
@@ -97,6 +98,14 @@
     <div id="about-body"></div>
   </div>
 </main>
+<main id="view-rank" class="view page" hidden>
+  <div class="wrap">
+    <h1>誰挖得最多？</h1>
+    <p class="lead">選一種礦，看哪些國家和礦區產量最高。點國家或礦區名稱，可以到地圖上看位置。</p>
+    <nav id="rank-tiles" class="tiles" aria-label="選擇礦種"></nav>
+    <div id="rank-body" class="rank-body"></div>
+  </div>
+</main>
 <main id="view-predict" class="view page" hidden>
   <div class="wrap narrow">
     <h1>哪裡可能還有礦？</h1>
@@ -113,6 +122,8 @@
 <script src="js/photos.js"></script>
 <script src="js/predict-notes.js"></script>
 <script src="js/predict.js"></script>
+<script src="js/rankings.js"></script>
+<script src="js/rank.js"></script>
 <script src="js/section.js"></script>
 <script src="js/app.js"></script>
 </body>
